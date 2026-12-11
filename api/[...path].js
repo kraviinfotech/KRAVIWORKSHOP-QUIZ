@@ -13,12 +13,18 @@ function webRequest(req) {
   }
 
   const method = req.method || "GET";
-  let body;
-  if (!["GET", "HEAD"].includes(method) && req.body != null) {
-    body = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
-  }
-
-  return new Request(`${protocol}://${host}${req.url}`, { method, headers, body });
+  const body = req.body;
+  return {
+    url: `${protocol}://${host}${req.url}`,
+    method,
+    headers,
+    async json() {
+      if (body == null) throw new SyntaxError("Empty request body");
+      if (Buffer.isBuffer(body)) return JSON.parse(body.toString("utf8"));
+      if (typeof body === "string") return JSON.parse(body);
+      return body;
+    }
+  };
 }
 
 export default async function vercelApi(req, res) {

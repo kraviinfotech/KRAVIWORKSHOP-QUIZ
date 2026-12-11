@@ -1,0 +1,29 @@
+import { createHandler } from "../netlify/lib/app.mjs";
+import { createVercelStores } from "../lib/vercel-store.mjs";
+
+const stores = createVercelStores();
+const handler = createHandler(() => stores, key => process.env[key]);
+
+function webRequest(req) {
+  const protocol = req.headers["x-forwarded-proto"] || "http";
+  const host = req.headers.host || "localhost";
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (value != null) headers.set(key, Array.isArray(value) ? value.join(", ") : String(value));
+  }
+
+  const method = req.method || "GET";
+  let body;
+  if (!["GET", "HEAD"].includes(method) && req.body != null) {
+    body = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
+  }
+
+  return new Request(`${protocol}://${host}${req.url}`, { method, headers, body });
+}
+
+export default async function vercelApi(req, res) {
+  const response = await handler(webRequest(req));
+  res.statusCode = response.status;
+  for (const [key, value] of response.headers) res.setHeader(key, value);
+  res.end(Buffer.from(await response.arrayBuffer()));
+}

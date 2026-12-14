@@ -28,8 +28,41 @@ function webRequest(req) {
 }
 
 export default async function vercelApi(req, res) {
-  const response = await handler(webRequest(req));
-  res.statusCode = response.status;
-  for (const [key, value] of response.headers) res.setHeader(key, value);
-  res.end(Buffer.from(await response.arrayBuffer()));
+  const requestId = req.headers["x-vercel-id"] || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const startedAt = Date.now();
+  const path = String(req.url || "").split("?")[0];
+
+  console.info("[api] request", {
+    requestId,
+    method: req.method,
+    path
+  });
+
+  try {
+    const response = await handler(webRequest(req));
+    res.statusCode = response.status;
+    for (const [key, value] of response.headers) res.setHeader(key, value);
+    res.setHeader("x-request-id", requestId);
+    res.end(Buffer.from(await response.arrayBuffer()));
+    console.info("[api] response", {
+      requestId,
+      method: req.method,
+      path,
+      status: response.status,
+      durationMs: Date.now() - startedAt
+    });
+  } catch (error) {
+    console.error("[api] unhandled error", {
+      requestId,
+      method: req.method,
+      path,
+      durationMs: Date.now() - startedAt,
+      error: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined
+    });
+    res.statusCode = 500;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("x-request-id", requestId);
+    res.end(JSON.stringify({ error: "Internal server error", requestId }));
+  }
 }
